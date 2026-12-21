@@ -1,69 +1,241 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+'use client'
 
-export default function Home() {
+import { useState, useCallback, useTransition } from 'react'
+import { SIZES, PREVIEW_WIDTHS } from '@/lib/sizes'
+import type { ArtworkConfig, ArtworkSize } from '@/lib/types'
+import styles from './page.module.css'
+
+const DEFAULT_BATCH = JSON.stringify([
+  { title: 'The Midnight Run', subtitle: 'Season 1', genre: 'Thriller', accentColor: '#e63946' },
+  { title: 'Nova Station',     subtitle: 'A sci-fi epic',              genre: 'Sci-Fi',  accentColor: '#7b5ea7' },
+  { title: 'Still Waters',     subtitle: 'A quiet summer',             genre: 'Drama',   accentColor: '#2a9d8f' },
+], null, 2)
+
+const DEFAULT_CONFIG: ArtworkConfig = {
+  title:            'Untitled',
+  subtitle:         'A story worth telling',
+  genre:            'Drama',
+  accentColor:      '#e63946',
+  backgroundImage:  '',
+}
+
+interface PreviewCardProps {
+  config:  ArtworkConfig
+  size:    ArtworkSize
+}
+
+function PreviewCard({ config, size }: PreviewCardProps) {
+  const previewWidth  = PREVIEW_WIDTHS[size.id]
+  const previewHeight = Math.round(previewWidth * size.height / size.width)
+  const payload = encodeURIComponent(JSON.stringify({ config, size: size.id }))
+  const src = `/api/render?config=${payload}`
+  const filename = `${config.title.toLowerCase().replace(/\s+/g, '-')}-${size.id}.png`
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className={styles.previewCard}>
+      <div className={styles.previewMeta}>
+        <span className={styles.previewLabel}>{size.label}</span>
+        <span className={styles.previewDims}>{size.aspect} &mdash; {size.width}&times;{size.height}</span>
+      </div>
+      <div className={styles.previewFrame} style={{ width: previewWidth, height: previewHeight }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          key={JSON.stringify(config) + size.id}
+          src={src}
+          width={previewWidth}
+          height={previewHeight}
+          alt={`${size.label} artwork`}
+          className={styles.previewImg}
+          onLoad={e => (e.currentTarget.style.opacity = '1')}
+          style={{ opacity: 0, transition: 'opacity 0.25s ease' }}
         />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </div>
+      <a className={styles.downloadLink} href={src} download={filename}>
+        ↓ {size.label.toLowerCase()}
+      </a>
     </div>
-  );
+  )
+}
+
+export default function FramePage() {
+  const [config, setConfig]           = useState<ArtworkConfig>(DEFAULT_CONFIG)
+  const [, startTransition] = useTransition()
+
+  // Batch state
+  const [batchJson,    setBatchJson]    = useState(DEFAULT_BATCH)
+  const [batchSizes,   setBatchSizes]   = useState<string[]>(['banner'])
+  const [batchStatus,  setBatchStatus]  = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [batchError,   setBatchError]   = useState('')
+
+  const handleBatchDownload = useCallback(async () => {
+    let items: ArtworkConfig[]
+    try {
+      items = JSON.parse(batchJson)
+      if (!Array.isArray(items)) throw new Error('must be an array')
+    } catch (e) {
+      setBatchError(`JSON parse error: ${e instanceof Error ? e.message : e}`)
+      setBatchStatus('error')
+      return
+    }
+    setBatchStatus('loading')
+    setBatchError('')
+    try {
+      const res = await fetch('/api/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, sizes: batchSizes }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      const blob = await res.blob()
+      const url  = URL.createObjectURL(blob)
+      const a    = document.createElement('a')
+      a.href = url
+      a.download = 'frame-batch.zip'
+      a.click()
+      URL.revokeObjectURL(url)
+      setBatchStatus('done')
+    } catch (e) {
+      setBatchError(e instanceof Error ? e.message : 'unknown error')
+      setBatchStatus('error')
+    }
+  }, [batchJson, batchSizes])
+
+  const toggleSize = useCallback((id: string) => {
+    setBatchSizes(prev =>
+      prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]
+    )
+  }, [])
+
+  const update = useCallback((key: keyof ArtworkConfig, value: string) => {
+    startTransition(() => setConfig(prev => ({ ...prev, [key]: value })))
+  }, [])
+
+  return (
+    <div className={styles.root}>
+      <header className={styles.header}>
+        <span className={styles.wordmark}>frame</span>
+        <span className={styles.tagline}>server-side artwork automation</span>
+      </header>
+
+      <div className={styles.layout}>
+        {/* ── Editor ──────────────────────────────────────────────── */}
+        <aside className={styles.editor}>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="title">title</label>
+            <input id="title" className={styles.input} value={config.title}
+              onChange={e => update('title', e.target.value)} placeholder="Show or film title" />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="subtitle">subtitle</label>
+            <input id="subtitle" className={styles.input} value={config.subtitle ?? ''}
+              onChange={e => update('subtitle', e.target.value)} placeholder="Tagline or episode description" />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="genre">genre tag</label>
+            <input id="genre" className={styles.input} value={config.genre ?? ''}
+              onChange={e => update('genre', e.target.value)} placeholder="Drama, Comedy, Sci-Fi…" />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="accent">accent color</label>
+            <div className={styles.colorRow}>
+              <input id="accent" type="color" className={styles.colorPicker}
+                value={config.accentColor} onChange={e => update('accentColor', e.target.value)} />
+              <input className={styles.input} value={config.accentColor}
+                onChange={e => update('accentColor', e.target.value)} placeholder="#e63946" maxLength={7} />
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="bg">background image URL</label>
+            <input id="bg" className={styles.input} value={config.backgroundImage ?? ''}
+              onChange={e => update('backgroundImage', e.target.value)} placeholder="https://…" />
+            <p className={styles.hint}>Any public image URL. Works best with movie stills.</p>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>api payload</label>
+            <pre className={styles.json}>{JSON.stringify(config, null, 2)}</pre>
+          </div>
+        </aside>
+
+        {/* ── Previews ─────────────────────────────────────────────── */}
+        <main className={styles.previews}>
+          <div className={styles.previewsHeader}>
+            <span>output &mdash; {SIZES.length} sizes from one template</span>
+          </div>
+          <div className={styles.previewGrid}>
+            {SIZES.map(size => (
+              <PreviewCard key={size.id} config={config} size={size} />
+            ))}
+          </div>
+        </main>
+      </div>
+
+      {/* ── Batch mode ───────────────────────────────────────────────── */}
+      <section className={styles.batch}>
+        <div className={styles.batchHeader}>
+          <span className={styles.batchTitle}>batch mode</span>
+          <span className={styles.batchDesc}>
+            paste an array of configs → download a .zip with all artworks
+          </span>
+        </div>
+
+        <div className={styles.batchLayout}>
+          <div className={styles.batchEditorCol}>
+            <label className={styles.label}>configs (JSON array)</label>
+            <textarea
+              className={styles.batchTextarea}
+              value={batchJson}
+              onChange={e => setBatchJson(e.target.value)}
+              spellCheck={false}
+              rows={14}
+            />
+          </div>
+
+          <div className={styles.batchControlCol}>
+            <div className={styles.field}>
+              <label className={styles.label}>output sizes</label>
+              <div className={styles.sizeToggles}>
+                {SIZES.map(size => (
+                  <button
+                    key={size.id}
+                    className={`${styles.sizeToggle} ${batchSizes.includes(size.id) ? styles.sizeToggleActive : ''}`}
+                    onClick={() => toggleSize(size.id)}
+                    type="button"
+                  >
+                    {size.label}
+                    <span className={styles.sizeToggleDims}>{size.aspect}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              className={styles.batchBtn}
+              onClick={handleBatchDownload}
+              disabled={batchStatus === 'loading' || batchSizes.length === 0}
+            >
+              {batchStatus === 'loading' ? '↯ rendering…' : '↓ download .zip'}
+            </button>
+
+            {batchStatus === 'done' && (
+              <p className={styles.batchSuccess}>✓ zip downloaded</p>
+            )}
+            {batchStatus === 'error' && (
+              <p className={styles.batchErr}>! {batchError}</p>
+            )}
+
+            <div className={styles.batchApiNote}>
+              <p className={styles.label}>api</p>
+              <code className={styles.batchCode}>{`POST /api/batch`}</code>
+              <code className={styles.batchCode}>{`{ items: Config[], sizes: string[] }`}</code>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
 }
