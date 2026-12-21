@@ -66,6 +66,7 @@ export default function FramePage() {
   const [batchSizes,   setBatchSizes]   = useState<string[]>(['banner'])
   const [batchStatus,  setBatchStatus]  = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [batchError,   setBatchError]   = useState('')
+  const [downloadAllStatus, setDownloadAllStatus] = useState<'idle' | 'loading'>('idle')
 
   const handleBatchDownload = useCallback(async () => {
     let items: ArtworkConfig[]
@@ -106,6 +107,28 @@ export default function FramePage() {
     )
   }, [])
 
+  const handleDownloadAll = useCallback(async () => {
+    setDownloadAllStatus('loading')
+    try {
+      const res = await fetch('/api/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [config], sizes: SIZES.map(s => s.id) }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      const blob = await res.blob()
+      const url  = URL.createObjectURL(blob)
+      const a    = document.createElement('a')
+      a.href = url
+      a.download = `${config.title.toLowerCase().replace(/\s+/g, '-')}-all-sizes.zip`
+      a.click()
+      URL.revokeObjectURL(url)
+      setDownloadAllStatus('idle')
+    } catch {
+      setDownloadAllStatus('idle')
+    }
+  }, [config])
+
   const update = useCallback((key: keyof ArtworkConfig, value: string) => {
     startTransition(() => setConfig(prev => ({ ...prev, [key]: value })))
   }, [])
@@ -113,8 +136,8 @@ export default function FramePage() {
   return (
     <div className={styles.root}>
       <header className={styles.header}>
-        <span className={styles.wordmark}>frame</span>
-        <span className={styles.tagline}>server-side artwork automation</span>
+        <span className={styles.wordmark}>FRAME</span>
+        <span className={styles.tagline}>server-side panel artwork editor</span>
       </header>
 
       <div className={styles.layout}>
@@ -164,7 +187,14 @@ export default function FramePage() {
         {/* ── Previews ─────────────────────────────────────────────── */}
         <main className={styles.previews}>
           <div className={styles.previewsHeader}>
-            <span>output &mdash; {SIZES.length} sizes from one template</span>
+            <span>output — {SIZES.length} sizes from one template</span>
+            <button
+              className={styles.downloadAllBtn}
+              onClick={handleDownloadAll}
+              disabled={downloadAllStatus === 'loading'}
+            >
+              {downloadAllStatus === 'loading' ? '↯ rendering…' : '↓ download all sizes'}
+            </button>
           </div>
           <div className={styles.previewGrid}>
             {SIZES.map(size => (
