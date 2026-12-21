@@ -9,7 +9,7 @@ interface MediaCardProps {
 }
 
 export function MediaCard({ config, size }: MediaCardProps) {
-  const { title, subtitle, genre, accentColor, backgroundImage } = config
+  const { title, subtitle, genre, accentColor, accentOpacity = 0.4, backgroundImage } = config
   const { width, height } = size
 
   const isPortrait  = height > width
@@ -18,11 +18,10 @@ export function MediaCard({ config, size }: MediaCardProps) {
   const subtitleSize = isBanner ? 32 : isPortrait ? 24 : 28
   const pad         = Math.round(width * 0.06)
 
-  // Accent as RGBA for overlay use
   const accentRgb = hexToRgb(accentColor)
   const overlayColor = accentRgb
-    ? `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.55)`
-    : 'rgba(0,0,0,0.55)'
+    ? `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${accentOpacity})`
+    : `rgba(0,0,0,${accentOpacity})`
 
   return (
     <div

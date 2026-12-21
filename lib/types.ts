@@ -3,6 +3,7 @@ export interface ArtworkConfig {
   subtitle?:        string
   genre?:           string
   accentColor:      string   // hex, e.g. "#e63946"
+  accentOpacity?:   number   // 0–1, controls tint intensity; defaults to 0.4
   backgroundImage?: string   // URL
 }
 

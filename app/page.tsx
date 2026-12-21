@@ -16,6 +16,7 @@ const DEFAULT_CONFIG: ArtworkConfig = {
   subtitle:         'A story worth telling',
   genre:            'Drama',
   accentColor:      '#e63946',
+  accentOpacity:    0.4,
   backgroundImage:  '',
 }
 
@@ -169,6 +170,23 @@ export default function FramePage() {
               <input className={styles.input} value={config.accentColor}
                 onChange={e => update('accentColor', e.target.value)} placeholder="#e63946" maxLength={7} />
             </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="opacity">
+              tint intensity
+              <span className={styles.sliderValue}>{Math.round((config.accentOpacity ?? 0.4) * 100)}%</span>
+            </label>
+            <input
+              id="opacity"
+              type="range"
+              className={styles.slider}
+              min={0} max={1} step={0.01}
+              value={config.accentOpacity ?? 0.4}
+              onChange={e => startTransition(() =>
+                setConfig(prev => ({ ...prev, accentOpacity: parseFloat(e.target.value) }))
+              )}
+            />
           </div>
 
           <div className={styles.field}>
