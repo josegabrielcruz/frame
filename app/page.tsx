@@ -183,8 +183,10 @@ export default function FramePage() {
               className={styles.slider}
               min={0} max={1} step={0.01}
               value={config.accentOpacity ?? 0.4}
-              onChange={e => startTransition(() =>
-                setConfig(prev => ({ ...prev, accentOpacity: parseFloat(e.target.value) }))
+              onChange={e => {
+                const v = parseFloat(e.target.value)
+                startTransition(() => setConfig(prev => ({ ...prev, accentOpacity: v })))
+              }}
               )}
             />
           </div>
