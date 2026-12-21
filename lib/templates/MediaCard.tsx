@@ -52,7 +52,7 @@ export function MediaCard({ config, size }: MediaCardProps) {
         />
       )}
 
-      {/* Dark gradient scrim — always present, stronger at bottom */}
+      {/* Dark gradient scrim — stronger at bottom for text legibility */}
       <div
         style={{
           position:   'absolute',
@@ -60,11 +60,11 @@ export function MediaCard({ config, size }: MediaCardProps) {
           left:       0,
           width:      '100%',
           height:     '100%',
-          background: `linear-gradient(to bottom, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.3) 40%, rgba(0,0,0,0.85) 100%)`,
+          background: `linear-gradient(to bottom, rgba(0,0,0,0.0) 0%, rgba(0,0,0,0.15) 40%, rgba(0,0,0,0.65) 100%)`,
         }}
       />
 
-      {/* Accent color tint overlay */}
+      {/* Accent color tint overlay — mixBlendMode not supported in Satori, plain rgba only */}
       <div
         style={{
           position:        'absolute',
@@ -73,7 +73,6 @@ export function MediaCard({ config, size }: MediaCardProps) {
           width:           '100%',
           height:          '100%',
           backgroundColor: overlayColor,
-          mixBlendMode:    'multiply',
         }}
       />
 

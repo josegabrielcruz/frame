@@ -197,7 +197,7 @@
 .previewFrame {
   border-radius: 4px;
   overflow: hidden;
-  border: 1px solid rgba(255 255 255 / 0.1);
+  border: 3px solid rgba(255 255 255 / 0.1);
   background: #111;
   position: relative;
 }
@@ -417,4 +417,14 @@
   color: rgba(255 255 255 / 0.4);
   font-size: 11px;
   letter-spacing: 0.03em;
+}
+
+/* ── Preview loading state ───────────────────────────────────────────────────── */
+@keyframes framePulse {
+  0%, 100% { border-color: rgba(255 255 255 / 0.08); }
+  50%       { border-color: rgba(255 255 255 / 0.8);  }
+}
+
+.previewFrameLoading {
+  animation: framePulse 1.1s ease-in-out infinite;
 }

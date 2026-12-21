@@ -1,9 +1,18 @@
 'use client'
 
-import { useState, useCallback, useTransition } from 'react'
+import { useState, useCallback, useTransition, useEffect, useRef } from 'react'
 import { SIZES, PREVIEW_WIDTHS } from '@/lib/sizes'
 import type { ArtworkConfig, ArtworkSize } from '@/lib/types'
 import styles from './page.module.css'
+
+function useDebounce<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState<T>(value)
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(id)
+  }, [value, delay])
+  return debounced
+}
 
 const DEFAULT_BATCH = JSON.stringify([
   { title: 'The Midnight Run', subtitle: 'Season 1', genre: 'Thriller', accentColor: '#e63946' },
@@ -28,9 +37,19 @@ interface PreviewCardProps {
 function PreviewCard({ config, size }: PreviewCardProps) {
   const previewWidth  = PREVIEW_WIDTHS[size.id]
   const previewHeight = Math.round(previewWidth * size.height / size.width)
-  const payload = encodeURIComponent(JSON.stringify({ config, size: size.id }))
-  const src = `/api/render?config=${payload}`
+  const src = `/api/render?config=${encodeURIComponent(JSON.stringify({ config, size: size.id }))}`
   const filename = `${config.title.toLowerCase().replace(/\s+/g, '-')}-${size.id}.png`
+
+  const [isLoading, setIsLoading] = useState(true)
+  const prevSrc = useRef<string>('')
+
+  // Track src changes without remounting the img — keeps old render visible while new one loads
+  useEffect(() => {
+    if (src !== prevSrc.current) {
+      prevSrc.current = src
+      setIsLoading(true)
+    }
+  }, [src])
 
   return (
     <div className={styles.previewCard}>
@@ -38,17 +57,23 @@ function PreviewCard({ config, size }: PreviewCardProps) {
         <span className={styles.previewLabel}>{size.label}</span>
         <span className={styles.previewDims}>{size.aspect} &mdash; {size.width}&times;{size.height}</span>
       </div>
-      <div className={styles.previewFrame} style={{ width: previewWidth, height: previewHeight }}>
+      <div
+        className={`${styles.previewFrame} ${isLoading ? styles.previewFrameLoading : ''}`}
+        style={{ width: previewWidth, height: previewHeight }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          key={JSON.stringify(config) + size.id}
+          key={size.id}
           src={src}
           width={previewWidth}
           height={previewHeight}
           alt={`${size.label} artwork`}
           className={styles.previewImg}
-          onLoad={e => (e.currentTarget.style.opacity = '1')}
-          style={{ opacity: 0, transition: 'opacity 0.25s ease' }}
+          onLoad={e => {
+            (e.currentTarget as HTMLImageElement).style.opacity = '1'
+            setIsLoading(false)
+          }}
+          style={{ opacity: 0, transition: 'opacity 0.3s ease' }}
         />
       </div>
       <a className={styles.downloadLink} href={src} download={filename}>
@@ -59,8 +84,10 @@ function PreviewCard({ config, size }: PreviewCardProps) {
 }
 
 export default function FramePage() {
-  const [config, setConfig]           = useState<ArtworkConfig>(DEFAULT_CONFIG)
-  const [, startTransition] = useTransition()
+  const [config, setConfig]  = useState<ArtworkConfig>(DEFAULT_CONFIG)
+  const debouncedConfig      = useDebounce(config, 350)
+  const isPending            = config !== debouncedConfig
+  const [, startTransition]  = useTransition()
 
   // Batch state
   const [batchJson,    setBatchJson]    = useState(DEFAULT_BATCH)
@@ -187,7 +214,6 @@ export default function FramePage() {
                 const v = parseFloat(e.target.value)
                 startTransition(() => setConfig(prev => ({ ...prev, accentOpacity: v })))
               }}
-              )}
             />
           </div>
 
@@ -207,7 +233,7 @@ export default function FramePage() {
         {/* ── Previews ─────────────────────────────────────────────── */}
         <main className={styles.previews}>
           <div className={styles.previewsHeader}>
-            <span>output — {SIZES.length} sizes from one template</span>
+            <span>output — {SIZES.length} sizes from one template{isPending ? ' …' : ''}</span>
             <button
               className={styles.downloadAllBtn}
               onClick={handleDownloadAll}
@@ -218,7 +244,7 @@ export default function FramePage() {
           </div>
           <div className={styles.previewGrid}>
             {SIZES.map(size => (
-              <PreviewCard key={size.id} config={config} size={size} />
+              <PreviewCard key={size.id} config={debouncedConfig} size={size} />
             ))}
           </div>
         </main>
